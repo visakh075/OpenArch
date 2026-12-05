@@ -1,10 +1,12 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 project(OpenArch LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/buildkit/cmake")
+include(QtAppDefaults)
+include(QtAppTesting)
+include(QtAppInstall)
+
+qtapp_init()
 
 # ------------------------------------------------------------
 # Cross-Platform Compiler & OS Configurations
@@ -25,15 +27,6 @@ if(ENABLE_ASAN)
         set(CMAKE_LINKER_FLAGS "${CMAKE_LINKER_FLAGS} -fsanitize=address")
     endif()
 endif()
-
-# ------------------------------------------------------------
-# Qt (REQUIRED for GUI)
-# ------------------------------------------------------------
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
-
-find_package(Qt5 REQUIRED COMPONENTS Widgets Svg)
 
 # ------------------------------------------------------------
 # Dependencies
@@ -86,7 +79,7 @@ target_link_libraries(openarch_core PUBLIC
 # ------------------------------------------------------------
 # CLI target
 # ------------------------------------------------------------
-add_executable(openarch
+qtapp_add_console_executable(openarch
     src/cli/cli.cpp
 )
 
@@ -126,7 +119,7 @@ set(OPENARCH_GUI_COMMON_SOURCES
     src/gui/WelcomeWidget.cpp
     src/gui/GraphModules/GraphNodeItem.cpp
     src/gui/GraphModules/GraphEdgeItem.cpp
-    src/gui/GraphView.cpp    
+    src/gui/GraphView.cpp
     src/gui/theme/GraphThemeManager.cpp
     src/gui/theme/ApplicationThemeManager.cpp
     src/gui/config/ApplicationConfig.cpp
@@ -141,91 +134,84 @@ set(OPENARCH_GUI_COMMON_SOURCES
 # ------------------------------------------------------------
 # GUI target
 # ------------------------------------------------------------
-add_executable(openarch-gui WIN32
+qtapp_add_gui_executable(openarch-gui
     src/gui/main.cpp
     ${OPENARCH_GUI_COMMON_SOURCES}
 )
 
 target_link_libraries(openarch-gui PRIVATE
     openarch_core
-    Qt5::Widgets
-    Qt5::Svg
+    Qt6::Widgets
+    Qt6::Svg
 )
 
-# Deploy theme presets to build/runtime directory
+# Deploy theme presets to build/runtime directory (single target avoids parallel POST_BUILD race)
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/theme/themes DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/themes/ui)
     file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/themes/ui DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/themes)
 endif()
-add_custom_command(TARGET openarch-gui POST_BUILD
+add_custom_target(openarch_deploy_themes
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/theme/themes
-        $<TARGET_FILE_DIR:openarch-gui>/themes
+        ${CMAKE_CURRENT_BINARY_DIR}/themes
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_CURRENT_SOURCE_DIR}/themes/ui
-        $<TARGET_FILE_DIR:openarch-gui>/themes/ui
+        ${CMAKE_CURRENT_BINARY_DIR}/themes/ui
     COMMENT "Deploying theme presets to runtime folder"
 )
+add_dependencies(openarch-gui openarch_deploy_themes)
 
 # ------------------------------------------------------------
 # Theme Editor target (standalone application)
 # ------------------------------------------------------------
-add_executable(openarch-theme-editor WIN32
+qtapp_add_gui_executable(openarch-theme-editor
     src/gui/theme/ThemeEditorMain.cpp
     ${OPENARCH_GUI_COMMON_SOURCES}
 )
 
 target_link_libraries(openarch-theme-editor PRIVATE
     openarch_core
-    Qt5::Widgets
-    Qt5::Svg
+    Qt6::Widgets
+    Qt6::Svg
 )
-
-add_custom_command(TARGET openarch-theme-editor POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/gui/theme/themes
-        $<TARGET_FILE_DIR:openarch-theme-editor>/themes
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_CURRENT_SOURCE_DIR}/themes/ui
-        $<TARGET_FILE_DIR:openarch-theme-editor>/themes/ui
-    COMMENT "Deploying theme presets to theme editor folder"
-)
+add_dependencies(openarch-theme-editor openarch_deploy_themes)
 
 # ------------------------------------------------------------
 # Test targets
 # ------------------------------------------------------------
-enable_testing()
+qtapp_enable_testing()
 
-add_executable(test_shortcuts
+qtapp_add_test(test_shortcuts
     tests/test_shortcuts.cpp
     ${OPENARCH_GUI_COMMON_SOURCES}
 )
-
 target_link_libraries(test_shortcuts PRIVATE
     openarch_core
-    Qt5::Widgets
-    Qt5::Svg
+    Qt6::Widgets
+    Qt6::Svg
 )
 
-add_executable(test_db_converter
+qtapp_add_test(test_db_converter
     tests/test_db_converter.cpp
 )
-
 target_link_libraries(test_db_converter PRIVATE
     openarch_core
 )
 
-add_executable(test_interactive_html
+qtapp_add_test(test_interactive_html
     tests/test_interactive_html.cpp
     ${OPENARCH_GUI_COMMON_SOURCES}
 )
-
 target_link_libraries(test_interactive_html PRIVATE
     openarch_core
-    Qt5::Widgets
-    Qt5::Svg
+    Qt6::Widgets
+    Qt6::Svg
 )
 
-add_test(NAME TestShortcuts COMMAND test_shortcuts)
-add_test(NAME TestDbConverter COMMAND test_db_converter)
-add_test(NAME TestInteractiveHtml COMMAND test_interactive_html)
+# ------------------------------------------------------------
+# Install rules (used by qtbuild.py stage / package / release)
+# ------------------------------------------------------------
+qtapp_install_targets(openarch-gui openarch openarch-theme-editor)
+qtapp_install_directory(src/gui/theme/themes themes)
+qtapp_install_directory(themes/ui themes/ui)
+qtapp_install_linux_metadata()

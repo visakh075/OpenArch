@@ -1033,7 +1033,7 @@ void ThemeEditorWindow::setupMenusAndToolbars()
     actEditStyle_->setEnabled(false);
 
     actDuplicateStyle_ = editMenu->addAction("&Duplicate Style...", this, &ThemeEditorWindow::duplicateSelectedStyle);
-    actDuplicateStyle_->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_D));
+    actDuplicateStyle_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
     actDuplicateStyle_->setShortcutContext(Qt::WindowShortcut);
 
     actRemoveStyle_ = editMenu->addAction("&Remove Style", this, &ThemeEditorWindow::removeSelectedStyle);
@@ -1050,10 +1050,10 @@ void ThemeEditorWindow::setupMenusAndToolbars()
     actPasteStyle_->setShortcutContext(Qt::WindowShortcut);
     actPasteStyle_->setEnabled(false);
 
-    auto* scAddAlt = new QShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_A), this);
+    auto* scAddAlt = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A), this);
     connect(scAddAlt, &QShortcut::activated, this, &ThemeEditorWindow::addNewStyle);
 
-    auto* scEditAlt = new QShortcut(QKeySequence(Qt::CTRL + Qt::Key_E), this);
+    auto* scEditAlt = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_E), this);
     connect(scEditAlt, &QShortcut::activated, this, &ThemeEditorWindow::editSelectedStyle);
 
     addAction(actAddStyle_);
@@ -2802,7 +2802,7 @@ void ThemeEditorWindow::showTreeContextMenu(const QPoint& pos)
             actEdit->setShortcut(QKeySequence(Qt::Key_F2));
 
             auto* actDup = menu.addAction("&Duplicate Style...", this, &ThemeEditorWindow::duplicateSelectedStyle);
-            actDup->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_D));
+            actDup->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
 
             auto* actRem = menu.addAction("&Remove Style", this, &ThemeEditorWindow::removeSelectedStyle);
             actRem->setShortcut(QKeySequence::Delete);

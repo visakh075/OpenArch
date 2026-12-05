@@ -19,6 +19,7 @@
 #include <QGraphicsScene>
 #include <QMenu>
 #include <QAction>
+#include <QActionGroup>
 #include <QSettings>
 #include <QHBoxLayout>
 #include <QPushButton>

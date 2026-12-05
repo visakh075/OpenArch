@@ -1,10 +1,16 @@
 build/
 build-*/
 build-release/
+dist/
 release/
+releases/
 release-*/
+*.exe
+*.zip
+*.tar.gz
+*.nsi
+test_sample_architecture.json
 Ref
 src/gui.7z
 tests_old/
 .vscode/
-

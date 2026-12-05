@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Version.h"
 
 #include <QApplication>
 #include <QSplitter>
@@ -4057,10 +4058,10 @@ void MainWindow::showAboutDialog()
 {
     QMessageBox::about(
         this,
-        "About OpenArch",
-        "<h3>OpenArch</h3>"
-        "<p>Cross-platform software architecture modeling, visualization, and governance platform.</p>"
-        "<p>Version 1.1.0 &bull; Qt " QT_VERSION_STR " &bull; MIT License</p>"
+        "About " QTAPP_NAME,
+        "<h3>" QTAPP_NAME "</h3>"
+        "<p>" QTAPP_DESCRIPTION ".</p>"
+        "<p>Version " QTAPP_VERSION " (" QTAPP_GIT_HASH ") &bull; Qt " QT_VERSION_STR " &bull; MIT License</p>"
     );
 }
 

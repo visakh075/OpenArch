@@ -8,6 +8,8 @@
 #include <QPainter>
 #include <QString>
 #include <QMenu>
+#include <QAction>
+#include <QActionGroup>
 #include <QMessageBox>
 #include <QInputDialog>
 #include <QGraphicsScene>
