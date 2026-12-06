@@ -34,12 +34,13 @@ steps:
       - cat SHA256SUMS.txt
 
   - name: publish-release
-    image: plugins/github-release
+    image: plugins/gitea-release
     depends_on:
       - checksums
     settings:
       api_key:
-        from_secret: github_token
+        from_secret: gitea_token
+      base_url: https://git.visakh075.com
       files:
         - releases/*
       title: ${DRONE_TAG}
