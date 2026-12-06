@@ -1,7 +1,7 @@
 {
   "name": "OpenArch",
   "id": "openarch",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "OpenArch Team",
   "description": "Cross-platform software architecture modeling, visualization, and governance platform",
   "main_executable": "openarch-gui",
