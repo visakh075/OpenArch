@@ -51,21 +51,55 @@ int main()
 
     // 2. Conversion JSON -> SQLite -> JSON Roundtrip
     std::cout << "[TEST] 2. Verifying JSON -> SQLite -> JSON roundtrip...\n";
-    std::string sampleJson;
-    std::vector<std::string> candidates = {
-        "build/architecture.json",
-        "../build/architecture.json",
-        "examples/enterprise_cloud_architecture.json",
-        "../examples/enterprise_cloud_architecture.json"
-    };
-    for (const auto& c : candidates) {
-        std::ifstream f(c);
-        if (f.good()) {
-            sampleJson = c;
-            break;
-        }
+    std::string sampleJson = getTempFilePath("test_sample_input.json");
+    removeIfExists(sampleJson);
+    {
+        std::ofstream ofs(sampleJson);
+        assert(ofs.good());
+        ofs << R"({
+  "layers": [
+    {"id": 1, "name": "Frontend", "kind": "Presentation", "attributes": "{}", "checksum": 100, "status": "approved", "reviewer": "Alice"},
+    {"id": 2, "name": "Gateway",  "kind": "Network",      "attributes": "{}", "checksum": 101, "status": "approved", "reviewer": "Bob"},
+    {"id": 3, "name": "Backend",  "kind": "Services",     "attributes": "{}", "checksum": 102, "status": "approved", "reviewer": "Charlie"},
+    {"id": 4, "name": "Database", "kind": "Persistence",  "attributes": "{}", "checksum": 103, "status": "approved", "reviewer": "Diana"}
+  ],
+  "nodes": [
+    {"id": 1,  "name": "WebApp",      "type": "WebClient", "parent_id": null, "metadata": {"x": 50,  "y": 50},  "attributes": "{}", "checksum": 1,  "status": "approved", "reviewer": "A", "layers": [1]},
+    {"id": 2,  "name": "MobileApp",   "type": "Mobile",    "parent_id": null, "metadata": {"x": 50,  "y": 150}, "attributes": "{}", "checksum": 2,  "status": "approved", "reviewer": "A", "layers": [1]},
+    {"id": 3,  "name": "APIGateway",  "type": "Gateway",   "parent_id": null, "metadata": {"x": 250, "y": 100}, "attributes": "{}", "checksum": 3,  "status": "approved", "reviewer": "B", "layers": [2]},
+    {"id": 4,  "name": "AuthService", "type": "Service",   "parent_id": null, "metadata": {"x": 450, "y": 50},  "attributes": "{}", "checksum": 4,  "status": "approved", "reviewer": "C", "layers": [3]},
+    {"id": 5,  "name": "OrderSvc",    "type": "Service",   "parent_id": null, "metadata": {"x": 450, "y": 150}, "attributes": "{}", "checksum": 5,  "status": "approved", "reviewer": "C", "layers": [3]},
+    {"id": 6,  "name": "BillingSvc",  "type": "Service",   "parent_id": null, "metadata": {"x": 450, "y": 250}, "attributes": "{}", "checksum": 6,  "status": "approved", "reviewer": "C", "layers": [3]},
+    {"id": 7,  "name": "WorkerPod",   "type": "Service",   "parent_id": 8,    "metadata": {"x": 20,  "y": 40},  "attributes": "{}", "checksum": 7,  "status": "approved", "reviewer": "C", "layers": [3]},
+    {"id": 8,  "name": "Cluster",     "type": "container", "parent_id": null, "metadata": {"x": 650, "y": 100}, "attributes": "{}", "checksum": 8,  "status": "approved", "reviewer": "C", "layers": [3]},
+    {"id": 9,  "name": "PrimaryDB",   "type": "Database",  "parent_id": null, "metadata": {"x": 850, "y": 100}, "attributes": "{}", "checksum": 9,  "status": "approved", "reviewer": "D", "layers": [4]},
+    {"id": 10, "name": "CacheRedis",  "type": "Cache",     "parent_id": null, "metadata": {"x": 850, "y": 220}, "attributes": "{}", "checksum": 10, "status": "approved", "reviewer": "D", "layers": [4]}
+  ],
+  "edges": [
+    {"id": 1, "src_node_id": 1, "src_layer_id": 1, "dst_node_id": 3, "dst_layer_id": 2, "name": "HTTPS",   "edge_type": "https", "attributes": "{}", "checksum": 11, "status": "approved", "reviewer": "A"},
+    {"id": 2, "src_node_id": 2, "src_layer_id": 1, "dst_node_id": 3, "dst_layer_id": 2, "name": "Mobile",  "edge_type": "https", "attributes": "{}", "checksum": 12, "status": "approved", "reviewer": "A"},
+    {"id": 3, "src_node_id": 3, "src_layer_id": 2, "dst_node_id": 4, "dst_layer_id": 3, "name": "Auth",    "edge_type": "grpc",  "attributes": "{}", "checksum": 13, "status": "approved", "reviewer": "B"},
+    {"id": 4, "src_node_id": 3, "src_layer_id": 2, "dst_node_id": 5, "dst_layer_id": 3, "name": "Orders",  "edge_type": "grpc",  "attributes": "{}", "checksum": 14, "status": "approved", "reviewer": "B"},
+    {"id": 5, "src_node_id": 5, "src_layer_id": 3, "dst_node_id": 6, "dst_layer_id": 3, "name": "Bill",    "edge_type": "grpc",  "attributes": "{}", "checksum": 15, "status": "approved", "reviewer": "C"},
+    {"id": 6, "src_node_id": 5, "src_layer_id": 3, "dst_node_id": 9, "dst_layer_id": 4, "name": "Persist", "edge_type": "sql",   "attributes": "{}", "checksum": 16, "status": "approved", "reviewer": "C"},
+    {"id": 7, "src_node_id": 7, "src_layer_id": 3, "dst_node_id": 10,"dst_layer_id": 4, "name": "Cache",   "edge_type": "tcp",   "attributes": "{}", "checksum": 17, "status": "approved", "reviewer": "C"}
+  ],
+  "layout": {
+    "nodes": {
+      "1":  {"x": 50.0,  "y": 50.0},
+      "2":  {"x": 50.0,  "y": 150.0},
+      "3":  {"x": 250.0, "y": 100.0},
+      "4":  {"x": 450.0, "y": 50.0},
+      "5":  {"x": 450.0, "y": 150.0},
+      "6":  {"x": 450.0, "y": 250.0},
+      "7":  {"x": 20.0,  "y": 40.0},
+      "8":  {"x": 650.0, "y": 100.0},
+      "9":  {"x": 850.0, "y": 100.0},
+      "10": {"x": 850.0, "y": 220.0}
     }
-    assert(!sampleJson.empty() && "No sample architecture JSON found for test");
+  }
+})";
+    }
 
     std::string tempDb = getTempFilePath("test_roundtrip.db");
     std::string tempJson = getTempFilePath("test_roundtrip.json");
@@ -264,6 +298,7 @@ int main()
     }
 
     // Cleanup
+    removeIfExists(sampleJson);
     removeIfExists(tempDb);
     removeIfExists(tempJson);
     removeIfExists(autoDb);
