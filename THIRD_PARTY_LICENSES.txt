@@ -1,0 +1,71 @@
+OpenArch Third-Party Software & Asset Notices
+=============================================
+
+OpenArch itself is licensed under the MIT License (see LICENSE).
+The following third-party libraries and assets are used or distributed
+with OpenArch:
+
+------------------------------------------------------------------------
+1. Qt (Qt 6 / Qt 5: Core, Gui, Widgets, Svg)
+------------------------------------------------------------------------
+Website: https://www.qt.io/
+License: GNU Lesser General Public License v3.0 (LGPLv3)
+         https://www.gnu.org/licenses/lgpl-3.0.html
+
+OpenArch dynamically links against Qt shared libraries (.dll on Windows,
+.so on Linux). In accordance with LGPLv3, users may replace or relink
+the dynamically linked Qt libraries with modified versions. Complete
+corresponding Qt source code is available from https://download.qt.io/.
+
+------------------------------------------------------------------------
+2. SQLite 3
+------------------------------------------------------------------------
+Website: https://www.sqlite.org/
+License: Public Domain (https://www.sqlite.org/copyright.html)
+
+------------------------------------------------------------------------
+3. GNU Readline (optional, Linux CLI `openarch` only when HAVE_READLINE)
+------------------------------------------------------------------------
+Website: https://tiswww.case.edu/php/chet/readline/rltop.html
+License: GNU General Public License v3.0 (GPLv3)
+         https://www.gnu.org/licenses/gpl-3.0.html
+
+Note: `openarch-gui` and `openarch-theme-editor` do not link against
+GNU Readline. When `openarch` (CLI) is built with GNU Readline enabled,
+the combined `openarch` CLI binary is distributed under the terms of
+GPLv3.
+
+------------------------------------------------------------------------
+4. Lucide Icons (assets/resources/icons/*.svg)
+------------------------------------------------------------------------
+Website: https://lucide.dev/
+License: ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as
+part of Feather (MIT). All other copyright (c) for Lucide are held by
+Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+------------------------------------------------------------------------
+5. MinGW-w64 & winpthreads (Windows binary distributions)
+------------------------------------------------------------------------
+Website: https://www.mingw-w64.org/
+License: Zope Public License (ZPL) 2.1 / MIT / BSD
+
+------------------------------------------------------------------------
+6. GCC Runtime Libraries: libstdc++, libgcc_s_seh (Windows distributions)
+------------------------------------------------------------------------
+Website: https://gcc.gnu.org/
+License: GNU General Public License v3.0 with GCC Runtime Library
+         Exception v3.1 (https://gcc.gnu.org/licenses/gcc-exception-3.1.html)

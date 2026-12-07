@@ -1,7 +1,7 @@
 # OpenArch
 
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](https://en.cppreference.com/w/cpp/17)
-[![Qt](https://img.shields.io/badge/Qt-5.12%2B-brightgreen.svg)](https://www.qt.io/)
+[![Qt](https://img.shields.io/badge/Qt-5.15%20%7C%206-brightgreen.svg)](https://www.qt.io/)
 [![SQLite](https://img.shields.io/badge/SQLite-3-lightblue.svg)](https://www.sqlite.org/)
 [![Readline](https://img.shields.io/badge/GNU-Readline-yellow.svg)](https://tiswww.case.edu/php/chet/readline/rltop.html)
 [![Build](https://img.shields.io/badge/Build-CMake%20%7C%20Ninja-orange.svg)](https://cmake.org/)
@@ -71,7 +71,7 @@ Whether managing enterprise system designs, conducting formal architecture revie
 - **Docker-Isolated Windows Cross-Compilation**:
   - One-command cross-compilation pipeline from Linux to Windows x86_64 using Fedora MinGW.
   - Generates standalone `openarch-gui.exe`, `openarch.exe`, and `openarch-theme-editor.exe`.
-  - Automated deployment collecting all required Qt5 Windows DLLs, MinGW runtime DLLs, SQLite, Qt plugins, and packaging into a ready-to-run `.zip`.
+  - Automated deployment collecting all required Qt6 Windows DLLs, MinGW runtime DLLs, SQLite, Qt plugins, and packaging into a ready-to-run `.zip`, NSIS `.exe` installer, and Linux `.tar.gz`.
 - **Application Preferences, Auto-Save & Configurable Typography**:
   - Unified **Settings -> Preferences...** (`Ctrl+,`) dialog centralizing auto-save toggles, debounce timers, application typography, and shortcuts.
   - Granular auto-save controls with debounced persistence (250ms–2000ms) or manual commit workflow (`Ctrl+S`) with unsaved changes tracking.
@@ -275,49 +275,40 @@ The build produces the following binaries under `build/`:
 
 ---
 
-### Cross-Compiling for Windows via Docker (Isolated)
+### Cross-Compiling & Packaging via Docker (`qt-buildkit`)
 
-You can build 64-bit Windows executables (`x86_64`) from any Linux host without installing MinGW or Windows Qt libraries locally. OpenArch provides a containerized cross-compiler pipeline powered by Docker/Podman and Fedora MinGW.
+You can build and package **Linux (`x86_64`)** and **64-bit Windows (`x64`)** releases from any Linux host using Docker or Podman via `qt-buildkit` and `CMakePresets.json`.
 
-#### One-Command Build
+#### One-Command Local Release
 
-Run the automated host build script:
+Run the automated host release script:
 
 ```bash
-./scripts/build-windows-docker.sh
+./scripts/release.sh
 ```
 
 This single command:
-1. Builds a lightweight, isolated builder container (`docker/Dockerfile.windows`) with Fedora 40 MinGW GCC, precompiled Qt5 Windows libraries, SQLite3, and CMake.
-2. Cross-compiles `openarch-gui.exe`, `openarch.exe`, and `openarch-theme-editor.exe`.
-3. Recursively analyzes and extracts all runtime DLL dependencies (Qt5Core, Qt5Gui, Qt5Widgets, Qt5Svg, MinGW runtime, SQLite3).
-4. Deploys mandatory Qt plugins (`platforms/qwindows.dll`, `imageformats/qsvg.dll`, `iconengines/qsvgicon.dll`) and `qt.conf`.
-5. Copies all built-in graph and UI theme presets.
-6. Compiles a professional 64-bit NSIS Windows Installer (`OpenArch-Setup-x86_64.exe`) complete with Start Menu shortcuts, Desktop shortcut, Add/Remove Programs integration, and uninstaller.
-7. Also packages a portable ZIP archive for direct execution without installation.
+1. Builds and tests the **Linux Qt 6** release inside `buildkit/docker/Dockerfile.linux-qt6` (`debian:trixie-slim`) and packages `releases/OpenArch-v<version>-linux-x86_64.tar.gz` (with `install.sh`, `.desktop` entry, icons, and themes).
+2. Cross-compiles `openarch-gui.exe`, `openarch.exe`, and `openarch-theme-editor.exe` inside `buildkit/docker/Dockerfile.win-mingw-qt6` (`fedora:42` + MinGW-w64 Qt 6).
+3. Recursively resolves runtime DLL dependencies via `buildkit/scripts/pe_deps.py` and deploys Qt plugins + `qt.conf`.
+4. Packages a portable ZIP (`releases/OpenArch-v<version>-windows-x64.zip`) and compiles the NSIS Windows Installer (`releases/OpenArch-Setup-<version>.exe`).
+5. Generates `releases/SHA256SUMS.txt` for all release artifacts.
 
-#### Output Artifacts
+#### Using `qtbuild.py` Directly
 
-After completion, the generated Windows artifacts are located in:
+```bash
+# Configure, build, and test locally via CMakePresets.json
+python3 buildkit/scripts/qtbuild.py build --preset linux-release
+python3 buildkit/scripts/qtbuild.py test --preset linux-release
+python3 buildkit/scripts/qtbuild.py release --preset linux-release --skip-build
+```
 
-- **NSIS Windows Installer**: `build-win64/OpenArch-Setup-x86_64.exe`
-  - Automated installation wizard (defaults to `C:\Program Files\OpenArch`).
-  - Creates Start Menu shortcuts for `OpenArch` and `OpenArch Theme Editor`.
-  - Creates Desktop shortcut.
-  - Registers in Windows **Settings -> Installed Apps** (Add/Remove Programs) with version, publisher, icon, and uninstaller (`Uninstall.exe`).
-- **Portable Zip**: `build-win64/OpenArch-windows-x86_64.zip`
-- **Unpacked Folder**: `build-win64/dist/`
-  - `openarch-gui.exe`
-  - `openarch.exe`
-  - `openarch-theme-editor.exe`
-  - `qt.conf`
-  - `platforms/qwindows.dll`
-  - `imageformats/qsvg.dll`
-  - `iconengines/qsvgicon.dll`
-  - `themes/` and `themes/ui/`
-  - All runtime `.dll` dependencies
+#### Output Artifacts (`releases/`)
 
-Run `OpenArch-Setup-x86_64.exe` on any Windows 10 or Windows 11 machine to install OpenArch system-wide.
+- **Linux Tarball**: `releases/OpenArch-v<version>-linux-x86_64.tar.gz` (includes `bin/`, `share/`, and `install.sh`)
+- **NSIS Windows Installer**: `releases/OpenArch-Setup-<version>.exe` (installs `OpenArch` and `OpenArch Theme Editor` with Start Menu & Desktop shortcuts, Add/Remove Programs entry, and `Uninstall.exe`)
+- **Windows Portable Zip**: `releases/OpenArch-v<version>-windows-x64.zip`
+- **Checksums**: `releases/SHA256SUMS.txt`
 
 ---
 
@@ -813,4 +804,5 @@ OpenArch/
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+Third-party library and asset notices (Qt LGPLv3, SQLite3 Public Domain, GNU Readline GPLv3, Lucide Icons ISC, MinGW-w64) are documented in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

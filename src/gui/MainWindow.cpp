@@ -62,6 +62,7 @@
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
 {
+    setWindowTitle(QTAPP_NAME);
     resize(1280, 800);
     setMinimumSize(900, 600);
 
