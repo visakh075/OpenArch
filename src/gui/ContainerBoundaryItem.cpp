@@ -36,6 +36,13 @@ void ContainerBoundaryItem::setDimensions(qreal width, qreal height, bool isLock
     update();
 }
 
+void ContainerBoundaryItem::setContainerInfo(NodeId containerId, const QString& containerName)
+{
+    containerId_ = containerId;
+    containerName_ = containerName;
+    update();
+}
+
 void ContainerBoundaryItem::paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*)
 {
     const auto colors = ApplicationThemeManager::currentThemeColors();

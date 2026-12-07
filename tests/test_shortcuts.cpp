@@ -1338,6 +1338,10 @@ int main(int argc, char** argv)
         assert(outgoingEdgeItem != nullptr);
         assert(incomingEdgeItem != nullptr);
 
+        // Verify deterministic Left/Right rail placement (not root x=50 / x=800!)
+        assert(proxySourceItem->pos().x() == -240.0);
+        assert(proxyTargetItem->pos().x() > 920.0);
+
         // 4. Test Coordinate Safety: Moving External Proxy Node on Scoped Canvas
         // Should update scoped proxy position, but NOT root coordinate!
         qreal origExtTargetRootX = 800.0;
@@ -1351,9 +1355,28 @@ int main(int argc, char** argv)
         // Root x/y preserved!
         assert(extObj["x"].toDouble() == origExtTargetRootX);
         assert(extObj["y"].toDouble() == origExtTargetRootY);
-        // Scoped proxy coordinates recorded
-        assert(extObj.contains("_scoped_proxy_x"));
-        assert(extObj.contains("_scoped_proxy_y"));
+        // Scoped proxy coordinates recorded per container scope
+        assert(extObj.contains("_scoped_proxy_pos"));
+        QJsonObject scopedMap = extObj["_scoped_proxy_pos"].toObject();
+        assert(scopedMap.contains(QString::number(appBoxId)));
+
+        // 4b. Test Show/Hide External Links Toggle in ContainerScopeBar
+        sizeWindow.containerScopeBar()->setShowExternalLinks(false);
+        int hiddenProxyCount = 0;
+        for (QGraphicsItem* it : sizeWindow.scene()->items()) {
+            if (auto* n = dynamic_cast<GraphNodeItem*>(it)) {
+                if (n->isExternalProxy()) hiddenProxyCount++;
+            }
+        }
+        assert(hiddenProxyCount == 0);
+        sizeWindow.containerScopeBar()->setShowExternalLinks(true);
+        int restoredProxyCount = 0;
+        for (QGraphicsItem* it : sizeWindow.scene()->items()) {
+            if (auto* n = dynamic_cast<GraphNodeItem*>(it)) {
+                if (n->isExternalProxy()) restoredProxyCount++;
+            }
+        }
+        assert(restoredProxyCount == 2);
 
         // 5. Exit Container Scope
         sizeWindow.exitContainerScope();

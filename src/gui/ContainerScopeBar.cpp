@@ -47,6 +47,14 @@ ContainerScopeBar::ContainerScopeBar(QWidget* parent)
     connect(btnManageSize_, &QPushButton::clicked, this, &ContainerScopeBar::manageSizeClicked);
     mainLayout_->addWidget(btnManageSize_);
 
+    btnToggleExternal_ = new QPushButton("↗ External", this);
+    btnToggleExternal_->setCheckable(true);
+    btnToggleExternal_->setChecked(true);
+    btnToggleExternal_->setCursor(Qt::PointingHandCursor);
+    btnToggleExternal_->setToolTip("Show or hide cross-boundary external links and proxy nodes");
+    connect(btnToggleExternal_, &QPushButton::toggled, this, &ContainerScopeBar::externalLinksToggled);
+    mainLayout_->addWidget(btnToggleExternal_);
+
     btnAddChild_ = new QPushButton("+ Add Node Here", this);
     btnAddChild_->setCursor(Qt::PointingHandCursor);
     btnAddChild_->setToolTip("Add a new node directly inside this container");
@@ -181,6 +189,19 @@ void ContainerScopeBar::clearScope()
     clearCrumbsLayout();
     infoLabel_->clear();
     setVisible(false);
+}
+
+bool ContainerScopeBar::showExternalLinks() const
+{
+    return btnToggleExternal_ ? btnToggleExternal_->isChecked() : true;
+}
+
+void ContainerScopeBar::setShowExternalLinks(bool visible)
+{
+    if (btnToggleExternal_ && btnToggleExternal_->isChecked() != visible)
+    {
+        btnToggleExternal_->setChecked(visible);
+    }
 }
 
 void ContainerScopeBar::updateThemeStyle()

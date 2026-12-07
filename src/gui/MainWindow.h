@@ -106,6 +106,7 @@ public slots:
     void stepUpContainerScope();
     void exitContainerScope();
     void applyContainerScope(std::optional<NodeId> containerId);
+    void updateScopedBoundary(NodeId targetId);
     void focusSelectedContainer();
     void openContainerSizeDialog(NodeId containerId);
     void openActiveContainerSizeDialog();
@@ -301,6 +302,7 @@ private:
     ContainerBoundaryItem* boundaryItem_{nullptr};
     std::optional<NodeId> activeContainerScope_{std::nullopt};
     std::vector<NodeId> containerBreadcrumbTrail_;
+    bool showExternalLinks_{true};
     QAction* actionFocusContainer_{nullptr};
     QAction* actionExitContainerScope_{nullptr};
 };

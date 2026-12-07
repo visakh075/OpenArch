@@ -21,6 +21,8 @@ public:
     void setScopeInfo(int nodeCount, int internalEdgeCount, int externalEdgeCount = 0);
     void clearScope();
     bool isScoped() const { return isScoped_; }
+    bool showExternalLinks() const;
+    void setShowExternalLinks(bool visible);
 
     void updateThemeStyle();
 
@@ -32,6 +34,7 @@ signals:
     void addChildNodeClicked();
     void frameViewClicked();
     void manageSizeClicked();
+    void externalLinksToggled(bool visible);
 
 private:
     void clearCrumbsLayout();
@@ -42,6 +45,7 @@ private:
     QHBoxLayout* crumbsLayout_{nullptr};
     QLabel* infoLabel_{nullptr};
     QPushButton* btnManageSize_{nullptr};
+    QPushButton* btnToggleExternal_{nullptr};
     QPushButton* btnAddChild_{nullptr};
     QPushButton* btnFrameView_{nullptr};
     QPushButton* btnExit_{nullptr};

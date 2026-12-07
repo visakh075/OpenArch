@@ -19,6 +19,8 @@ public:
     void paint(QPainter* painter, const QStyleOptionGraphicsItem* option, QWidget* widget) override;
 
     void setDimensions(qreal width, qreal height, bool isLocked);
+    void setContainerInfo(NodeId containerId, const QString& containerName);
+    NodeId containerId() const { return containerId_; }
     QRectF boundaryRect() const { return rect_; }
     bool isLocked() const { return isLocked_; }
 

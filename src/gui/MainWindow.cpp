@@ -154,6 +154,10 @@ void MainWindow::setupUi()
     connect(scopeBar_, &ContainerScopeBar::crumbClicked, this, &MainWindow::focusIntoContainer);
     connect(scopeBar_, &ContainerScopeBar::exitClicked, this, &MainWindow::exitContainerScope);
     connect(scopeBar_, &ContainerScopeBar::manageSizeClicked, this, &MainWindow::openActiveContainerSizeDialog);
+    connect(scopeBar_, &ContainerScopeBar::externalLinksToggled, this, [this](bool visible) {
+        showExternalLinks_ = visible;
+        refreshActiveGraph();
+    });
     connect(scopeBar_, &ContainerScopeBar::addChildNodeClicked, this, [this]() {
         if (activeContainerScope_.has_value()) {
             QPointF targetPos(100, 100);
@@ -1604,10 +1608,15 @@ void MainWindow::renderGraph(const GraphSnapshot& snap)
         GraphNodeItem* nodeItem = currentNodes[n.id];
         bool restored = false;
 
-        auto nodeOpt = model_->getNodeById(n.id);
-        if (nodeOpt && !nodeOpt->metadata.empty())
+        std::string metaStr = n.metadata;
+        if (metaStr.empty())
         {
-            QJsonDocument doc = QJsonDocument::fromJson(QString::fromStdString(nodeOpt->metadata).toUtf8());
+            auto nodeOpt = model_->getNodeById(n.id);
+            if (nodeOpt) metaStr = nodeOpt->metadata;
+        }
+        if (!metaStr.empty())
+        {
+            QJsonDocument doc = QJsonDocument::fromJson(QString::fromStdString(metaStr).toUtf8());
             if (doc.isObject())
             {
                 QJsonObject obj = doc.object();
@@ -1697,18 +1706,25 @@ void MainWindow::saveLayout()
 
         if (nodeItem->isExternalProxy())
         {
-            auto nodeOpt = model_->getNodeById(id);
-            if (nodeOpt)
+            if (activeContainerScope_.has_value())
             {
-                QJsonObject obj;
-                if (!nodeOpt->metadata.empty())
+                auto nodeOpt = model_->getNodeById(id);
+                if (nodeOpt)
                 {
-                    QJsonDocument existingDoc = QJsonDocument::fromJson(QString::fromStdString(nodeOpt->metadata).toUtf8());
-                    if (existingDoc.isObject()) obj = existingDoc.object();
+                    QJsonObject obj;
+                    if (!nodeOpt->metadata.empty())
+                    {
+                        QJsonDocument existingDoc = QJsonDocument::fromJson(QString::fromStdString(nodeOpt->metadata).toUtf8());
+                        if (existingDoc.isObject()) obj = existingDoc.object();
+                    }
+                    QJsonObject scopedMap = obj["_scoped_proxy_pos"].toObject();
+                    QJsonObject pt;
+                    pt["x"] = p.x();
+                    pt["y"] = p.y();
+                    scopedMap[QString::number(*activeContainerScope_)] = pt;
+                    obj["_scoped_proxy_pos"] = scopedMap;
+                    model_->setNodeMetadata(id, QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString());
                 }
-                obj["_scoped_proxy_x"] = p.x();
-                obj["_scoped_proxy_y"] = p.y();
-                model_->setNodeMetadata(id, QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString());
             }
             continue;
         }
@@ -4190,8 +4206,10 @@ GraphSnapshot MainWindow::extractScopedSnapshot(NodeId containerId) const
 
     std::unordered_set<NodeId> scopedNodeIds = collectScopedNodeIds(containerId);
 
-    qreal cWidth = 800.0;
-    qreal cHeight = 600.0;
+    qreal cWidth = 300.0;
+    qreal cHeight = 220.0;
+    qreal cPadding = 20.0;
+    bool isLocked = false;
     auto targetOpt = model_->getNodeById(containerId);
     if (targetOpt && !targetOpt->metadata.empty())
     {
@@ -4201,6 +4219,8 @@ GraphSnapshot MainWindow::extractScopedSnapshot(NodeId containerId) const
             auto obj = doc.object();
             if (obj.contains("_width")) cWidth = obj["_width"].toDouble(cWidth);
             if (obj.contains("_height")) cHeight = obj["_height"].toDouble(cHeight);
+            if (obj.contains("_padding")) cPadding = std::max(0.0, obj["_padding"].toDouble(cPadding));
+            if (obj.contains("_dim_lock")) isLocked = obj["_dim_lock"].toBool(false);
         }
     }
 
@@ -4218,28 +4238,54 @@ GraphSnapshot MainWindow::extractScopedSnapshot(NodeId containerId) const
             {
                 scopedNode.parentId = std::nullopt;
             }
-            if (!scopedNode.metadata.empty())
+            if (!scopedNode.parentId.has_value() && !scopedNode.metadata.empty())
             {
                 auto doc = QJsonDocument::fromJson(QString::fromStdString(scopedNode.metadata).toUtf8());
                 if (doc.isObject())
                 {
-                    qreal x = doc.object()["x"].toDouble(0);
-                    qreal y = doc.object()["y"].toDouble(0);
-                    maxInternalX = std::max(maxInternalX, x + 160.0);
-                    maxInternalY = std::max(maxInternalY, y + 80.0);
+                    auto obj = doc.object();
+                    qreal x = obj["x"].toDouble(0);
+                    qreal y = obj["y"].toDouble(0);
+                    qreal w = obj.contains("_width") ? obj["_width"].toDouble(180.0) : 180.0;
+                    qreal h = obj.contains("_height") ? obj["_height"].toDouble(90.0) : 90.0;
+                    maxInternalX = std::max(maxInternalX, x + w);
+                    maxInternalY = std::max(maxInternalY, y + h);
                 }
             }
             snap.nodes.push_back(scopedNode);
         }
     }
 
-    cWidth = std::max(cWidth, maxInternalX + 40.0);
-    cHeight = std::max(cHeight, maxInternalY + 40.0);
+    if (!isLocked)
+    {
+        cWidth = std::max(cWidth, maxInternalX + cPadding);
+        cHeight = std::max(cHeight, maxInternalY + cPadding);
+    }
 
     // Identify Internal and External (Cross-Boundary) Edges
-    std::unordered_set<NodeId> externalProxyNodeIds;
-    std::unordered_map<NodeId, bool> externalNodeIsOutgoing;
-    std::unordered_map<NodeId, QPointF> internalAnchorPositions;
+    std::unordered_map<NodeId, int> extOutCount;
+    std::unordered_map<NodeId, int> extInCount;
+    std::unordered_map<NodeId, double> extAnchorYSum;
+    std::unordered_map<NodeId, int> extAnchorCount;
+
+    auto nodeAnchorY = [this, containerId](NodeId internalId) -> qreal {
+        // Compute scene Y of internalId relative to containerId
+        qreal y = 0.0;
+        NodeId cur = internalId;
+        std::unordered_set<NodeId> seen;
+        while (cur != 0 && cur != containerId && seen.insert(cur).second)
+        {
+            auto opt = model_->getNodeById(cur);
+            if (!opt) break;
+            if (!opt->metadata.empty())
+            {
+                auto doc = QJsonDocument::fromJson(QString::fromStdString(opt->metadata).toUtf8());
+                if (doc.isObject()) y += doc.object()["y"].toDouble(0.0);
+            }
+            cur = opt->parentId.value_or(0);
+        }
+        return y;
+    };
 
     for (const auto& e : model_->edges())
     {
@@ -4250,93 +4296,105 @@ GraphSnapshot MainWindow::extractScopedSnapshot(NodeId containerId) const
         {
             snap.edges.push_back(e);
         }
-        else if (srcIn && !dstIn)
+        else if (showExternalLinks_ && srcIn && !dstIn)
         {
-            // Outgoing external link: Internal -> Outside
             snap.edges.push_back(e);
-            externalProxyNodeIds.insert(e.dstNode);
-            externalNodeIsOutgoing[e.dstNode] = true;
-
-            auto sOpt = model_->getNodeById(e.srcNode);
-            if (sOpt && !sOpt->metadata.empty())
-            {
-                auto doc = QJsonDocument::fromJson(QString::fromStdString(sOpt->metadata).toUtf8());
-                if (doc.isObject())
-                {
-                    internalAnchorPositions[e.dstNode] = QPointF(doc.object()["x"].toDouble(100),
-                                                                 doc.object()["y"].toDouble(100));
-                }
-            }
+            extOutCount[e.dstNode]++;
+            extAnchorYSum[e.dstNode] += nodeAnchorY(e.srcNode);
+            extAnchorCount[e.dstNode]++;
         }
-        else if (!srcIn && dstIn)
+        else if (showExternalLinks_ && !srcIn && dstIn)
         {
-            // Incoming external link: Outside -> Internal
             snap.edges.push_back(e);
-            externalProxyNodeIds.insert(e.srcNode);
-            if (externalNodeIsOutgoing.find(e.srcNode) == externalNodeIsOutgoing.end())
-            {
-                externalNodeIsOutgoing[e.srcNode] = false;
-            }
-
-            auto dOpt = model_->getNodeById(e.dstNode);
-            if (dOpt && !dOpt->metadata.empty())
-            {
-                auto doc = QJsonDocument::fromJson(QString::fromStdString(dOpt->metadata).toUtf8());
-                if (doc.isObject())
-                {
-                    internalAnchorPositions[e.srcNode] = QPointF(doc.object()["x"].toDouble(100),
-                                                                 doc.object()["y"].toDouble(100));
-                }
-            }
+            extInCount[e.srcNode]++;
+            extAnchorYSum[e.srcNode] += nodeAnchorY(e.dstNode);
+            extAnchorCount[e.srcNode]++;
         }
     }
 
-    // Add External Proxy Nodes to the snapshot on the periphery
-    int outIdx = 0;
-    int inIdx = 0;
-    for (NodeId extId : externalProxyNodeIds)
+    if (showExternalLinks_)
     {
-        auto extOpt = model_->getNodeById(extId);
-        if (!extOpt) continue;
+        struct ProxyEntry {
+            NodeId id;
+            bool isOut;
+            qreal anchorY;
+        };
+        std::vector<ProxyEntry> leftRail;
+        std::vector<ProxyEntry> rightRail;
 
-        NodeData extProxy = *extOpt;
-        extProxy.parentId = std::nullopt;
+        std::unordered_set<NodeId> allExtIds;
+        for (const auto& kv : extOutCount) allExtIds.insert(kv.first);
+        for (const auto& kv : extInCount) allExtIds.insert(kv.first);
 
-        QJsonObject obj;
-        if (!extProxy.metadata.empty())
+        for (NodeId extId : allExtIds)
         {
-            auto doc = QJsonDocument::fromJson(QString::fromStdString(extProxy.metadata).toUtf8());
-            if (doc.isObject()) obj = doc.object();
+            int outC = extOutCount.count(extId) ? extOutCount[extId] : 0;
+            int inC  = extInCount.count(extId)  ? extInCount[extId]  : 0;
+            bool isOut = (outC >= inC);
+            qreal avgY = extAnchorCount[extId] > 0 ? (extAnchorYSum[extId] / extAnchorCount[extId]) : 100.0;
+            if (isOut) rightRail.push_back({extId, true, avgY});
+            else       leftRail.push_back({extId, false, avgY});
         }
 
-        bool isOut = externalNodeIsOutgoing[extId];
-        obj["_is_external_proxy"] = true;
-        obj["_external_direction"] = isOut ? "outgoing" : "incoming";
+        auto byAnchorThenId = [](const ProxyEntry& a, const ProxyEntry& b) {
+            if (std::abs(a.anchorY - b.anchorY) > 1.0) return a.anchorY < b.anchorY;
+            return a.id < b.id;
+        };
+        std::sort(leftRail.begin(), leftRail.end(), byAnchorThenId);
+        std::sort(rightRail.begin(), rightRail.end(), byAnchorThenId);
 
-        if (obj.contains("_scoped_proxy_x") && obj.contains("_scoped_proxy_y"))
-        {
-            obj["x"] = obj["_scoped_proxy_x"];
-            obj["y"] = obj["_scoped_proxy_y"];
-        }
-        else
-        {
-            QPointF anchor = internalAnchorPositions[extId];
-            if (isOut)
+        const QString scopeKey = QString::number(containerId);
+        auto placeRail = [&](const std::vector<ProxyEntry>& rail, qreal railX) {
+            qreal nextY = 0.0;
+            for (const auto& entry : rail)
             {
-                obj["x"] = cWidth + 70.0;
-                obj["y"] = anchor.y() + (outIdx * 100.0);
-                outIdx++;
-            }
-            else
-            {
-                obj["x"] = -220.0;
-                obj["y"] = anchor.y() + (inIdx * 100.0);
-                inIdx++;
-            }
-        }
+                auto extOpt = model_->getNodeById(entry.id);
+                if (!extOpt) continue;
 
-        extProxy.metadata = QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString();
-        snap.nodes.push_back(extProxy);
+                NodeData extProxy = *extOpt;
+                extProxy.parentId = std::nullopt;
+
+                QJsonObject obj;
+                if (!extProxy.metadata.empty())
+                {
+                    auto doc = QJsonDocument::fromJson(QString::fromStdString(extProxy.metadata).toUtf8());
+                    if (doc.isObject()) obj = doc.object();
+                }
+
+                obj["_is_external_proxy"] = true;
+                obj["_external_direction"] = entry.isOut ? "outgoing" : "incoming";
+
+                QJsonObject scopedMap = obj["_scoped_proxy_pos"].toObject();
+                bool usedSaved = false;
+                if (scopedMap.contains(scopeKey) && scopedMap[scopeKey].isObject())
+                {
+                    QJsonObject pt = scopedMap[scopeKey].toObject();
+                    qreal sx = pt["x"].toDouble(railX);
+                    qreal sy = pt["y"].toDouble(nextY);
+                    // Ignore stale/poisoned coordinates that fall inside the container workspace
+                    bool insideWorkspace = (sx > -120.0 && sx < cWidth + 10.0 && sy > -40.0 && sy < cHeight + 10.0);
+                    if (!insideWorkspace)
+                    {
+                        obj["x"] = sx;
+                        obj["y"] = sy;
+                        usedSaved = true;
+                    }
+                }
+                if (!usedSaved)
+                {
+                    qreal slotY = std::max(nextY, std::max(0.0, entry.anchorY - 30.0));
+                    obj["x"] = railX;
+                    obj["y"] = slotY;
+                    nextY = slotY + 100.0;
+                }
+
+                extProxy.metadata = QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString();
+                snap.nodes.push_back(extProxy);
+            }
+        };
+
+        placeRail(leftRail, -240.0);
+        placeRail(rightRail, cWidth + 70.0);
     }
 
     snap.layers = model_->layers();
@@ -4370,6 +4428,7 @@ void MainWindow::refreshActiveGraph()
             }
             scopeBar_->setScopeInfo(internalNodeCount, internalEdgeCount, externalEdgeCount);
         }
+        updateScopedBoundary(*activeContainerScope_);
     }
     else
     {
@@ -4428,20 +4487,6 @@ void MainWindow::applyContainerScope(std::optional<NodeId> containerId)
     // Read container dimensions & name
     auto targetOpt = model_->getNodeById(targetId);
     QString targetName = targetOpt ? QString::fromStdString(targetOpt->name) : QString("Container #%1").arg(targetId);
-    qreal cWidth = 800.0;
-    qreal cHeight = 600.0;
-    bool isLocked = false;
-    if (targetOpt && !targetOpt->metadata.empty())
-    {
-        auto doc = QJsonDocument::fromJson(QString::fromStdString(targetOpt->metadata).toUtf8());
-        if (doc.isObject())
-        {
-            auto obj = doc.object();
-            if (obj.contains("_width")) cWidth = obj["_width"].toDouble(cWidth);
-            if (obj.contains("_height")) cHeight = obj["_height"].toDouble(cHeight);
-            if (obj.contains("_dim_lock")) isLocked = obj["_dim_lock"].toBool(false);
-        }
-    }
 
     // Build breadcrumb trail details for the UI bar
     std::vector<std::pair<NodeId, QString>> trailDisplay;
@@ -4483,34 +4528,7 @@ void MainWindow::applyContainerScope(std::optional<NodeId> containerId)
         scopeBar_->setScopeInfo(internalNodeCount, internalEdgeCount, externalEdgeCount);
     }
 
-    // Update or create Container Boundary Guideline Item
-    if (!boundaryItem_)
-    {
-        boundaryItem_ = new ContainerBoundaryItem(targetId, targetName, cWidth, cHeight, isLocked);
-        scene_->addItem(boundaryItem_);
-        connect(boundaryItem_, &ContainerBoundaryItem::dimensionsChanged, this, [this, targetId](qreal newW, qreal newH) {
-            if (!model_) return;
-            auto n = model_->getNodeById(targetId);
-            if (!n) return;
-            QJsonObject obj;
-            if (!n->metadata.empty()) {
-                auto doc = QJsonDocument::fromJson(QString::fromStdString(n->metadata).toUtf8());
-                if (doc.isObject()) obj = doc.object();
-            }
-            obj["_width"] = newW;
-            obj["_height"] = newH;
-            model_->setNodeMetadata(targetId, QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString());
-            setSaveStatus(DbSaveState::Saved, QString("Updated container bounds to %1 × %2 px").arg(static_cast<int>(newW)).arg(static_cast<int>(newH)));
-        });
-    }
-    else
-    {
-        if (boundaryItem_->scene() != scene_)
-        {
-            scene_->addItem(boundaryItem_);
-        }
-        boundaryItem_->setDimensions(cWidth, cHeight, isLocked);
-    }
+    updateScopedBoundary(targetId);
 
     if (graphView_)
     {
@@ -4523,6 +4541,142 @@ void MainWindow::applyContainerScope(std::optional<NodeId> containerId)
 
     statusBar()->showMessage(QString("Scoped into container: %1 (%2 internal nodes, %3 internal edges, %4 external links)")
         .arg(targetName).arg(internalNodeCount).arg(internalEdgeCount).arg(externalEdgeCount), 3000);
+}
+
+void MainWindow::updateScopedBoundary(NodeId targetId)
+{
+    if (!model_ || !scene_) return;
+
+    auto targetOpt = model_->getNodeById(targetId);
+    QString targetName = targetOpt ? QString::fromStdString(targetOpt->name) : QString("Container #%1").arg(targetId);
+
+    qreal customW = 0.0;
+    qreal customH = 0.0;
+    bool hasCustomW = false;
+    bool hasCustomH = false;
+    qreal padding = 20.0;
+    bool isLocked = false;
+
+    if (targetOpt && !targetOpt->metadata.empty())
+    {
+        auto doc = QJsonDocument::fromJson(QString::fromStdString(targetOpt->metadata).toUtf8());
+        if (doc.isObject())
+        {
+            auto obj = doc.object();
+            if (obj.contains("_width"))
+            {
+                customW = obj["_width"].toDouble(0.0);
+                hasCustomW = customW > 0.0;
+            }
+            if (obj.contains("_height"))
+            {
+                customH = obj["_height"].toDouble(0.0);
+                hasCustomH = customH > 0.0;
+            }
+            if (obj.contains("_padding"))
+            {
+                padding = std::max(0.0, obj["_padding"].toDouble(padding));
+            }
+            if (obj.contains("_dim_lock"))
+            {
+                isLocked = obj["_dim_lock"].toBool(false);
+            }
+        }
+    }
+
+    qreal cWidth = 300.0;
+    qreal cHeight = 220.0;
+
+    if (isLocked)
+    {
+        cWidth = hasCustomW ? customW : 800.0;
+        cHeight = hasCustomH ? customH : 600.0;
+    }
+    else
+    {
+        QRectF childrenUnion;
+        for (QGraphicsItem* it : scene_->items())
+        {
+            if (auto* n = dynamic_cast<GraphNodeItem*>(it))
+            {
+                if (!n->isExternalProxy() && !n->parentItem())
+                {
+                    childrenUnion = childrenUnion.united(n->sceneBoundingRect());
+                }
+            }
+        }
+
+        qreal minW = hasCustomW ? customW : 300.0;
+        qreal minH = hasCustomH ? customH : 220.0;
+        if (!childrenUnion.isEmpty())
+        {
+            cWidth = std::max(minW, childrenUnion.right() + padding);
+            cHeight = std::max(minH, childrenUnion.bottom() + padding);
+        }
+        else
+        {
+            cWidth = minW;
+            cHeight = minH;
+        }
+    }
+
+    if (!boundaryItem_)
+    {
+        boundaryItem_ = new ContainerBoundaryItem(targetId, targetName, cWidth, cHeight, isLocked);
+        scene_->addItem(boundaryItem_);
+        connect(boundaryItem_, &ContainerBoundaryItem::dimensionsChanged, this, [this](qreal newW, qreal newH) {
+            if (!model_ || !boundaryItem_) return;
+            NodeId cid = boundaryItem_->containerId();
+            auto n = model_->getNodeById(cid);
+            if (!n) return;
+            QJsonObject obj;
+            if (!n->metadata.empty()) {
+                auto doc = QJsonDocument::fromJson(QString::fromStdString(n->metadata).toUtf8());
+                if (doc.isObject()) obj = doc.object();
+            }
+            obj["_width"] = newW;
+            obj["_height"] = newH;
+            model_->setNodeMetadata(cid, QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString());
+            setSaveStatus(DbSaveState::Saved, QString("Updated container bounds to %1 × %2 px").arg(static_cast<int>(newW)).arg(static_cast<int>(newH)));
+        });
+    }
+    else
+    {
+        if (boundaryItem_->scene() != scene_)
+        {
+            scene_->addItem(boundaryItem_);
+        }
+        boundaryItem_->setContainerInfo(targetId, targetName);
+        boundaryItem_->setDimensions(cWidth, cHeight, isLocked);
+    }
+
+    // Ensure non-custom-dragged right-rail proxies clear the exact boundary width
+    const QString scopeKey = QString::number(targetId);
+    const qreal exactRightX = boundaryItem_->boundaryRect().right() + 70.0;
+    for (QGraphicsItem* it : scene_->items())
+    {
+        if (auto* n = dynamic_cast<GraphNodeItem*>(it))
+        {
+            if (n->isExternalProxy() && n->isOutgoingProxy())
+            {
+                bool hasCustomPos = false;
+                auto extOpt = model_->getNodeById(n->nodeId());
+                if (extOpt && !extOpt->metadata.empty())
+                {
+                    auto doc = QJsonDocument::fromJson(QString::fromStdString(extOpt->metadata).toUtf8());
+                    if (doc.isObject())
+                    {
+                        auto scopedMap = doc.object()["_scoped_proxy_pos"].toObject();
+                        hasCustomPos = scopedMap.contains(scopeKey);
+                    }
+                }
+                if (!hasCustomPos && n->pos().x() < exactRightX)
+                {
+                    n->setPos(exactRightX, n->pos().y());
+                }
+            }
+        }
+    }
 }
 
 void MainWindow::openContainerSizeDialog(NodeId containerId)
