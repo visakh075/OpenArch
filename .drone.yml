@@ -56,9 +56,12 @@ steps:
     environment:
       DRONE_REPO_OWNER: visakh075
       DRONE_REPO_NAME: OpenArch
+      DRONE_REPO_LINK: https://github.com/visakh075/OpenArch
     settings:
       api_key:
         from_secret: github_token
+      base_url: https://api.github.com/
+      upload_url: https://uploads.github.com/
       files:
         - releases/*
       title: ${DRONE_TAG}
