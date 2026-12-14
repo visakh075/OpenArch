@@ -48,3 +48,20 @@ steps:
     when:
       event:
         - tag
+
+  - name: publish-github-release
+    image: plugins/github-release
+    depends_on:
+      - checksums
+    environment:
+      DRONE_REPO_OWNER: visakh075
+      DRONE_REPO_NAME: OpenArch
+    settings:
+      api_key:
+        from_secret: github_token
+      files:
+        - releases/*
+      title: ${DRONE_TAG}
+    when:
+      event:
+        - tag
